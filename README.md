@@ -2,6 +2,10 @@
 
 A small Python server and a single HTML page for the Raspberry Pi 4, 1 GB. The dashboard displays one muted Sinclair/KATU Downtown Portland live view, eight refreshed regional camera images, NWS outdoor conditions at Portland International Airport, local NWS alerts, and a Portland clock. Air temperature, relative humidity, and dew point remain visible together for shift checks.
 
+![Weather kiosk dashboard showing Downtown Portland, regional cameras, and temperature, humidity, and dew point](docs/images/weather-kiosk.png)
+
+Dashboard screenshot captured October 2, 2026. Camera imagery courtesy of KATU / Sinclair and PBOT / TripCheck.
+
 ## Current sources
 
 - Downtown Portland: Sinclair/KATU H.264 live stream in the large panel; one decoder runs continuously while the smaller photos rotate.
