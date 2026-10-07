@@ -1,0 +1,23 @@
+__pycache__/
+cache/
+logs/
+artifacts/
+.trial/
+.kiosk/
+*.pyc
+
+# Local environments and credentials
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+*.pem
+*.key
+
+# Local conversation notes
+WeatherKioskConvo.md
+
+# Local analysis and tooling state
+.codebase-memory/
+.pytest_cache/
