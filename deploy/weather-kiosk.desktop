@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Portland Weather Wall
+Comment=Start the weather wall when the desktop is ready
+Exec=/bin/sh /home/weather-kiosk/weather-kiosk/scripts/session-start.sh
+Terminal=false
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

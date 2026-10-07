@@ -1,0 +1,14 @@
+[Unit]
+Description=Portland weather kiosk fullscreen browser
+Wants=weather-dashboard.service
+After=weather-dashboard.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/weather-kiosk
+ExecStart=/bin/sh %h/weather-kiosk/scripts/start-browser.sh
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+KillMode=control-group

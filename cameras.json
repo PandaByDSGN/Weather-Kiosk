@@ -1,0 +1,111 @@
+{
+  "location": {
+    "name": "Portland, Oregon",
+    "timezone": "America/Los_Angeles",
+    "latitude": 45.529,
+    "longitude": -122.682
+  },
+  "weather_station": "KPDX",
+  "weather_station_label": "PDX airport",
+  "live_camera": {
+    "id": "sinclair-downtown",
+    "name": "Downtown Portland",
+    "region": "Downtown Portland",
+    "url": "https://d237lhmlzpreh2.cloudfront.net/KATUB/KATUSkyCam/m3u8/KATUB-KATUSkyCam_live.m3u8",
+    "source_page": "https://katu.com/weather/cameras",
+    "attribution": "Camera courtesy of KATU / Sinclair"
+  },
+  "known_invalid_image_hashes": [
+    "b19c519126b1a8b5749cd2e0e857fc8e2c9671ef6072921024da2f3cc3305220",
+    "042d25dcc5fe24d8de9ae6e65e0124ed941dec9b9e051edb1b38342acf255b3c"
+  ],
+  "cameras": [
+    {
+      "id": "pearl-glisan-16th",
+      "name": "Glisan & 16th",
+      "region": "Pearl District",
+      "url": "https://tripcheck.com/roadcams/cams/NW%20Glisan%20at%2016th_pid5361.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of PBOT / TripCheck",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 334], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "pearl-broadway-lovejoy",
+      "name": "Broadway & Lovejoy",
+      "region": "Pearl District / Broadway Bridge",
+      "url": "https://tripcheck.com/roadcams/cams/NW%20Broadway%20at%20Lovejoy_pid5355.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of PBOT / TripCheck",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 334], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "pearl-couch-15th",
+      "name": "Couch & 15th",
+      "region": "Pearl District / I-405",
+      "url": "https://tripcheck.com/roadcams/cams/NW%20Couch%20at%2015th_pid4852.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of PBOT / TripCheck",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 334], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "downtown-burnside-15th",
+      "name": "Burnside & 15th",
+      "region": "Downtown / Pearl District",
+      "url": "https://tripcheck.com/roadcams/cams/W%20Burnside%20at%2015th_pid4854.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of PBOT / TripCheck",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 334], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "portland-fremont",
+      "name": "Fremont Bridge",
+      "region": "Portland",
+      "url": "https://tripcheck.com/roadcams/cams/I-405%20at%20Fremont%20Top_pid4795.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of ODOT",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 295], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "timberline-lodge",
+      "name": "Timberline Lodge",
+      "region": "Mount Hood",
+      "url": "https://timberlinelodge.com/snowcameras/lodge.jpg",
+      "source_page": "https://timberlinelodge.com/webcams/",
+      "attribution": "Camera courtesy of Timberline Lodge",
+      "refresh_seconds": 120,
+      "cache_bust": true
+    },
+    {
+      "id": "hood-government-camp",
+      "name": "Government Camp",
+      "region": "Mount Hood",
+      "url": "https://tripcheck.com/roadcams/cams/GovernmentCamp_pid624.jpg",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of ODOT",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 314], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    },
+    {
+      "id": "gorge-multnomah",
+      "name": "Multnomah Falls Parking",
+      "region": "Columbia Gorge",
+      "url": "https://tripcheck.com/roadcams/cams/I-84%20at%20Multnomah%20Falls%20Parking_pid2732.JPG",
+      "source_page": "https://tripcheck.com/DynamicReports/Report/Cameras",
+      "attribution": "Camera courtesy of ODOT",
+      "refresh_seconds": 300,
+      "photo_crop": {"expected_size": [328, 295], "box": [4, 34, 324, 274]},
+      "cache_bust": true
+    }
+  ]
+}

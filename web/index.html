@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101b18">
+    <title>Portland Weather Wall</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/vendor/hls.light.min.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <div class="weather-wall">
+      <header class="masthead">
+        <div class="identity">
+          <svg class="brand-mark" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><path d="M4 37 19 15l8 12 5-8 16 23H4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m14 23 5 4 5-5M27 27l5 4 5-5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="37" cy="11" r="4" fill="currentColor"/></svg>
+          <div>
+            <p class="eyebrow">THE PACIFIC NORTHWEST</p>
+            <h1>Portland <span>&amp; beyond</span></h1>
+          </div>
+        </div>
+        <div class="local-clock" aria-label="Portland local time">
+          <time id="clock-time">--:--</time>
+          <p id="clock-date">America / Los Angeles</p>
+        </div>
+      </header>
+
+      <main class="camera-grid" aria-label="Regional weather cameras">
+        <article class="camera-card camera-hero" id="hero-camera" data-has-image="false">
+          <div class="camera-stage">
+            <video id="live-video" muted autoplay playsinline preload="none" hidden aria-label="Downtown Portland live weather camera" data-playback-state="disabled" data-last-progress-at="0"></video>
+            <div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M123 106l12 23 30-12m24-77 14 13 15-13"/></svg><span>Connecting to the Northwest</span><small>Camera images will appear here</small></div>
+          </div>
+          <div class="camera-shade" aria-hidden="true"></div>
+          <div class="camera-topline"><span class="view-label"><i></i><span id="hero-view-label">REGIONAL VIEW</span></span><span class="camera-status">Connecting</span><span class="camera-status live-status" id="live-status" hidden>Connecting live view</span></div>
+          <div class="camera-caption"><p class="camera-region">PORTLAND &amp; THE NORTHWEST</p><h2 class="camera-name">A window on the weather</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer">ODOT / TripCheck</a></div></div>
+          <div class="rotation-controls" id="rotation-controls"><div id="rotation-dots" class="rotation-dots" aria-hidden="true"></div><span id="rotation-position" class="rotation-position"></span><button id="pause-rotation" class="icon-button" aria-label="Pause camera rotation" title="Pause camera rotation"><svg class="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 5v10M14 5v10"/></svg><svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 8 5-8 5Z"/></svg></button><button id="next-camera" class="icon-button" aria-label="Show next camera" title="Show next camera"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5M14 5v10"/></svg></button></div>
+          <div class="rotation-track" id="rotation-track" aria-hidden="true"><div id="rotation-progress"></div></div>
+        </article>
+
+        <div class="secondary-cameras">
+          <article class="camera-card camera-secondary" id="secondary-camera-one" data-has-image="false">
+            <div class="camera-stage"><div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M189 40l14 13 15-13"/></svg><span>Across the region</span><small>Waiting for a camera</small></div></div>
+            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><span class="camera-status">Connecting</span></div><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Mountain views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
+          </article>
+          <article class="camera-card camera-secondary" id="secondary-camera-two" data-has-image="false">
+            <div class="camera-stage"><div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M189 40l14 13 15-13"/></svg><span>Across the region</span><small>Waiting for a camera</small></div></div>
+            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><span class="camera-status">Connecting</span></div><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Gorge views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
+          </article>
+        </div>
+      </main>
+
+      <section class="conditions-strip" aria-label="Portland weather conditions">
+        <div class="condition-main condition-reading"><p class="eyebrow">AIR TEMP</p><p class="reading-value temperature"><span id="temperature">--</span><span class="reading-unit">°F</span></p></div>
+        <div class="condition-reading"><p class="eyebrow">HUMIDITY</p><p class="reading-value"><span id="humidity">--</span><span class="reading-unit">%</span></p></div>
+        <div class="condition-reading"><p class="eyebrow">DEW POINT</p><p class="reading-value"><span id="dew-point">--</span><span class="reading-unit">°F</span></p></div>
+        <div class="condition-description"><div class="condition-summary"><div class="weather-glyph" id="weather-glyph" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M16 43h34a10 10 0 0 0-2-20 15 15 0 0 0-28-1 11 11 0 0 0-4 21Z"/></svg></div><p class="weather-description" id="weather-description">Checking conditions</p></div><p class="muted" id="weather-observed">Weather observations are on the way</p></div>
+        <div class="condition-wind"><p class="eyebrow">WIND</p><p class="wind-value"><span id="wind-speed">--</span> <span>mph</span><span id="wind-direction" class="wind-direction">—</span></p></div>
+        <div class="condition-source"><p class="eyebrow" id="weather-location">OUTDOOR OBSERVATIONS</p><p class="source-label" id="weather-source">PDX airport · NWS</p><p class="muted" id="weather-health">Connecting</p></div>
+      </section>
+
+      <footer class="status-bar">
+        <div class="alert-summary" id="alert-summary"><span class="status-dot" aria-hidden="true"></span><span id="alert-message">Checking regional weather alerts</span></div>
+        <span class="connection-message" id="connection-message">REFRESHES AUTOMATICALLY</span>
+      </footer>
+    </div>
+  </body>
+</html>
