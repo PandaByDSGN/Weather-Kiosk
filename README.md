@@ -1,10 +1,19 @@
-# Portland weather kiosk
+# Portland Weather Kiosk
 
-A small Python server and a single HTML page for the Raspberry Pi 4, 1 GB. The dashboard displays one muted Sinclair/KATU Downtown Portland live view, eight refreshed regional camera images, ODOT outdoor observations at Fremont Bridge with PDX airport fallback, local NWS alerts, and a Portland clock. Air temperature, relative humidity, and dew point remain visible together for shift checks.
+A lightweight, always-on weather and camera dashboard designed for a Raspberry Pi 4 (1 GB) and a fullscreen display. See Portland's streets, nearby mountain conditions, local outdoor measurements and weather alerts at a glance, without juggling tabs.
 
-![Weather kiosk dashboard showing Downtown Portland, regional cameras, and temperature, humidity, and dew point](docs/images/weather-kiosk.png)
+![Current Weather Kiosk interface with a winter rain illustration, Timberline Lodge, Portland cameras, and hourly weather trends](docs/images/weather-kiosk.png)
 
-Dashboard screenshot captured October 2, 2026. Camera imagery courtesy of KATU / Sinclair and PBOT / TripCheck.
+*Current interface rendered December 31, 2026, in photo-only mode with archived public camera frames and example weather readings. Camera imagery courtesy of Timberline Lodge, PBOT / TripCheck, and ODOT.*
+
+## Features at a glance
+
+- **Portland and Mount Hood:** one optional muted KATU / Sinclair downtown live stream, plus eight rotating regional camera feeds with photo-only fallback. [See an actual live-mode capture from November 21](docs/images/weather-kiosk-live.png).
+- **Local weather:** Fremont Bridge ODOT observations with PDX airport NWS / METAR fallback; air temperature, humidity, dew point, wind, hourly changes and 24-hour high/low.
+- **Weather-aware design:** 64 seasonal day/night illustrations, Portland sunrise and sunset, and clearly labeled NWS sky reports. Illustrations are not live camera images.
+- **Save and revisit:** capture a camera frame, browse saved photos and manage the bounded local gallery.
+- **Built for unattended displays:** cached data, transparent freshness indicators, one-click refresh, automatic reconnects, diagnostics and a Raspberry Pi watchdog.
+- **Small footprint:** Python backend, native browser JavaScript, one video decoder and locally stored artwork. No account or AI service needed for the dashboard.
 
 ## Reading the display
 
@@ -58,6 +67,7 @@ Python 3.10 or newer, Pillow, and timezone data are needed. Pillow and system ti
 For development on a machine without an existing kiosk server:
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 server.py
 ```
 
@@ -69,7 +79,7 @@ Click **Refresh** in the bottom-right corner or press **R** on the connected key
 
 Network failures, including DNS failures, retry after a 60-second wait following each failed attempt. When Chromium reports the browser has reconnected, the dashboard also requests an immediate retry if data is stale or missing. Provider HTTP errors and rejected images retain their longer backoff. The button cannot restore Internet access by itself; a failed attempt leaves the delay indicators visible and automatic retries continue.
 
-On this Pi, the `DSGN` hotspot connection has saved DNS servers `1.1.1.1` and `8.8.8.8`, while still accepting DNS supplied by DHCP. These settings persist across reconnects. They were added November 5, 2026, after the Pi reconnected with a working Internet route but no DNS servers, leaving every feed unable to resolve its website. Reapplying the connection's DNS settings restored lookups without disconnecting Wi-Fi; the kiosk's Refresh button then updated all eight photos, weather, and alerts. Previous network settings are saved under `.kiosk/network-before-dns-20261105-xv_nw7ep/`.
+On the Raspberry Pi, the hotspot connection has saved DNS servers `1.1.1.1` and `8.8.8.8`, while still accepting DNS supplied by DHCP. These settings persist across reconnects. They were added November 5, 2026, after the Pi reconnected with a working Internet route but no DNS servers, leaving every feed unable to resolve its website. Reapplying the connection's DNS settings restored lookups without disconnecting Wi-Fi; the kiosk's Refresh button then updated all eight photos, weather, and alerts. Previous network settings are saved under `.kiosk/network-before-dns-20261105-xv_nw7ep/`.
 
 ## Permanent Raspberry Pi startup
 
