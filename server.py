@@ -3,8 +3,6 @@
 
 import argparse
 import copy
-import hashlib
-import io
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -12,79 +10,31 @@ import math
 import re
 import threading
 import time
-from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.error import HTTPError, URLError
+
+from camera_feeds import CameraMixin, LIVE_HOST, ProviderUnavailableError
+from diagnostics import Diagnostics
+from feeds import LOG, timestamp
+from snapshots import SnapshotMixin, SnapshotError, SNAPSHOT_PAGE_SIZE, SNAPSHOT_MAX_BYTES
+from weather import WeatherMixin
 
 ROOT = Path(__file__).resolve().parent
-MAX_DOWNLOAD = 8 * 1024 * 1024
-LIVE_HOST = "d237lhmlzpreh2.cloudfront.net"
-USER_AGENT = "WeatherKiosk/0.1 (personal Portland-area weather display)"
-LOG = logging.getLogger("weather-kiosk")
+REFRESH_COOLDOWN = 30
 
 
-def timestamp():
-    return datetime.now(timezone.utc).isoformat()
+def retry_delay(error, failures):
+    if isinstance(error, ProviderUnavailableError):
+        return 60
+    # A restored hotspot should recover promptly even after a long DNS outage.
+    if isinstance(error, (URLError, TimeoutError, ConnectionError)) and not isinstance(error, HTTPError):
+        return 60
+    return min(1800, 60 * 2 ** min(failures - 1, 5))
 
 
-def age(value):
-    if not value:
-        return math.inf
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return max(0, (datetime.now(timezone.utc) - parsed).total_seconds())
-    except (ValueError, TypeError):
-        return math.inf
-
-
-def fetch(url, accept="*/*"):
-    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    with urlopen(request, timeout=20) as response:
-        body = response.read(MAX_DOWNLOAD + 1)
-        if len(body) > MAX_DOWNLOAD:
-            raise ValueError("Source response exceeds the download limit")
-        return body, response.headers.get_content_type()
-
-
-def image_type(body):
-    # Do not replace a cached photograph with an HTML provider error page.
-    if body.startswith(b"\xff\xd8\xff") and body.endswith(b"\xff\xd9"):
-        return "image/jpeg"
-    if body.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND" in body[-20:]:
-        return "image/png"
-    raise ValueError("Source did not return a complete JPEG or PNG")
-
-
-def quantity(item, target):
-    value = (item or {}).get("value")
-    unit = (item or {}).get("unitCode", "")
-    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        return None
-    if target == "fahrenheit":
-        if unit.endswith("degC"):
-            return round(value * 9 / 5 + 32)
-        if unit.endswith("degF"):
-            return round(value)
-    if target == "mph":
-        conversions = {"km_h-1": 0.621371, "m_s-1": 2.236936, "kn": 1.150779, "mi_h-1": 1}
-        for suffix, multiplier in conversions.items():
-            if unit.endswith(suffix):
-                return round(value * multiplier)
-    if target == "percent" and unit.endswith(":percent") and 0 <= value <= 100:
-        return round(value)
-    return None
-
-
-def wind_direction(item):
-    value = (item or {}).get("value")
-    if value is None:
-        return None
-    return ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][int((value % 360) / 22.5 + 0.5) % 16]
-
-
-class Dashboard:
+class Dashboard(CameraMixin, SnapshotMixin, WeatherMixin):
     def __init__(self, config, cache_dir):
         self.config = config
         self.cache_dir = Path(cache_dir)
@@ -93,45 +43,37 @@ class Dashboard:
         self.stop = threading.Event()
         self.started_at = timestamp()
         self.started_monotonic = time.monotonic()
-        self.live_camera = copy.deepcopy(config.get("live_camera"))
-        if self.live_camera is not None:
-            live = self.live_camera
-            if not isinstance(live, dict) or not isinstance(live.get("id"), str) or not re.fullmatch(r"[a-z0-9-]+", live["id"]):
-                raise ValueError("Live camera must have a lowercase camera ID")
-            if not isinstance(live.get("url"), str):
-                raise ValueError("Live camera URL must be a string")
-            source = urlsplit(live.get("url", ""))
-            if source.scheme != "https" or source.netloc != LIVE_HOST or not source.path.endswith(".m3u8") or source.fragment:
-                raise ValueError("Live camera must use an HTTPS HLS playlist on the approved Sinclair host")
-            for key in ("name", "region", "attribution", "source_page"):
-                if not isinstance(live.get(key), str) or not live[key].strip():
-                    raise ValueError(f"Live camera requires {key}")
-            attribution_page = urlsplit(live["source_page"])
-            if attribution_page.scheme != "https" or not attribution_page.hostname or attribution_page.username or attribution_page.password:
-                raise ValueError("Live camera attribution page must use HTTPS")
-        self.cameras = {}
-        for camera in config["cameras"]:
-            camera_id = camera["id"]
-            if not re.fullmatch(r"[a-z0-9-]+", camera_id) or camera_id in self.cameras:
-                raise ValueError("Camera IDs must be unique lowercase letters, digits and hyphens")
-            if urlsplit(camera["url"]).scheme != "https":
-                raise ValueError("Camera source URLs must use HTTPS")
-            if camera["refresh_seconds"] < 60:
-                raise ValueError("Camera refresh intervals must be at least 60 seconds")
-            state = {**camera, "available": False, "version": None, "last_fetched_at": None,
-                     "last_changed_at": None, "error": None, "failures": 0, "fetch_count": 0,
-                     "body": None, "content_type": None, "display_body": None, "display_version": None}
-            self._restore_camera(state)
-            self.cameras[camera_id] = state
-        self.weather = self._restore_json("weather", {"available": False})
-        if self.weather.get("station") != config.get("weather_station", "KPDX"):
-            self.weather = {"available": False}
-        self.alerts = self._restore_json("alerts", {"available": False, "items": []})
-        self.source_point = f"{config['location']['latitude']},{config['location']['longitude']}"
-        if self.alerts.get("source_point") != self.source_point:
-            self.alerts = {"available": False, "items": []}
-        for state in (self.weather, self.alerts):
-            state.update(error=None, failures=0, fetch_count=0)
+        self._init_cameras(config)
+        self._init_weather(config)
+        self._init_snapshots(ROOT)
+        self.diagnostics = Diagnostics()
+        self.source_events = {f"camera:{camera_id}": threading.Event() for camera_id in self.cameras}
+        self.source_events.update({kind: threading.Event() for kind in ("weather", "conditions", "alerts")})
+        self.refresh_generation = 0
+        self.refresh_pending = set()
+        self.last_refresh_request = None
+        self.refresh_status = {"requested_at": None, "completed_at": None, "in_progress": False}
+
+    def request_refresh(self):
+        with self.lock:
+            now = time.monotonic()
+            remaining = (REFRESH_COOLDOWN - (now - self.last_refresh_request)
+                         if self.last_refresh_request is not None else 0)
+            if self.refresh_pending or remaining > 0:
+                return {"accepted": False, "retry_after_seconds": max(1, math.ceil(remaining))}
+            self.last_refresh_request = now
+            self.refresh_generation += 1
+            self.refresh_pending = set(self.source_events)
+            self.refresh_status = {"requested_at": timestamp(), "completed_at": None, "in_progress": True}
+            for event in self.source_events.values():
+                event.set()
+            return {"accepted": True, "requested_at": self.refresh_status["requested_at"],
+                    "cooldown_seconds": REFRESH_COOLDOWN}
+
+    def close(self):
+        self.stop.set()
+        for event in self.source_events.values():
+            event.set()
 
     def _restore_json(self, name, default):
         try:
@@ -146,183 +88,203 @@ class Dashboard:
         temporary.write_text(json.dumps(value), "utf-8")
         temporary.replace(target)
 
-    def _restore_camera(self, state):
-        try:
-            metadata = self._restore_json(state["id"], {})
-            if metadata.get("source_url") != state["url"]:
-                return
-            body = (self.cache_dir / f"{state['id']}.image").read_bytes()
-            content_type = image_type(body)
-            self._check_placeholder(body)
-            if hashlib.sha256(body).hexdigest()[:16] != metadata.get("version"):
-                return
-            for key in ("version", "last_fetched_at", "last_changed_at"):
-                state[key] = metadata[key]
-            display_body = self._photo(body, state)
-            state.update(body=body, available=True, content_type="image/jpeg" if state.get("photo_crop") else content_type, display_body=display_body,
-                         display_version=hashlib.sha256(display_body).hexdigest()[:16])
-        except (OSError, ValueError, KeyError):
-            pass
-
-    def _check_placeholder(self, body):
-        if hashlib.sha256(body).hexdigest() in self.config.get("known_invalid_image_hashes", []):
-            raise ValueError("Provider returned a known camera-unavailable placeholder")
-
-    def _photo(self, body, camera):
-        crop = camera.get("photo_crop")
-        if not crop:
-            return body
-        # Camera providers add fixed metadata strips around the actual 320x240 scene.
-        # Preserve the raw image on disk; serve only the scene in the kiosk.
-        from PIL import Image
-        with Image.open(io.BytesIO(body)) as image:
-            if list(image.size) != crop["expected_size"]:
-                raise ValueError("Camera image dimensions changed; the scene crop needs review")
-            left, top, right, bottom = crop["box"]
-            if not (0 <= left < right <= image.width and 0 <= top < bottom <= image.height):
-                raise ValueError("Camera scene crop is outside the source image")
-            photo = image.crop((left, top, right, bottom)).convert("RGB")
-            output = io.BytesIO()
-            photo.save(output, format="JPEG", quality=92)
-            return output.getvalue()
-
-    def refresh_camera(self, camera_id):
-        camera = self.cameras[camera_id]
-        source_url = camera["url"]
-        if camera.get("cache_bust"):
-            separator = "&" if "?" in source_url else "?"
-            source_url += f"{separator}nocache={int(time.time() // camera['refresh_seconds'])}"
-        body, _ = fetch(source_url, "image/jpeg,image/png")
-        content_type = image_type(body)
-        self._check_placeholder(body)
-        display_body = self._photo(body, camera)
-        version = hashlib.sha256(body).hexdigest()[:16]
-        checked_at = timestamp()
-        with self.lock:
-            changed_at = checked_at if version != camera["version"] else camera["last_changed_at"]
-        target = self.cache_dir / f"{camera_id}.image"
-        temporary = target.with_suffix(".tmp")
-        temporary.write_bytes(body)
-        temporary.replace(target)
-        self._write_json(camera_id, {"source_url": camera["url"], "version": version,
-                                    "last_fetched_at": checked_at, "last_changed_at": changed_at})
-        with self.lock:
-            camera.update(body=body, version=version, content_type="image/jpeg" if camera.get("photo_crop") else content_type, available=True,
-                          display_body=display_body, display_version=hashlib.sha256(display_body).hexdigest()[:16],
-                          last_fetched_at=checked_at, last_changed_at=changed_at, error=None, failures=0)
-            camera["fetch_count"] += 1
-
-    def refresh_weather(self):
-        station = self.config.get("weather_station", "KPDX")
-        body, _ = fetch(f"https://api.weather.gov/stations/{station}/observations/latest", "application/geo+json")
-        properties = json.loads(body)["properties"]
-        observation_time = properties.get("timestamp")
-        if not observation_time or not math.isfinite(age(observation_time)):
-            raise ValueError("Weather source returned an invalid observation timestamp")
-        value = {"available": True, "temperature_f": quantity(properties.get("temperature"), "fahrenheit"),
-                 "relative_humidity_percent": quantity(properties.get("relativeHumidity"), "percent"),
-                 "dewpoint_f": quantity(properties.get("dewpoint"), "fahrenheit"),
-                 "wind_mph": quantity(properties.get("windSpeed"), "mph"),
-                 "wind_direction": wind_direction(properties.get("windDirection")),
-                 "description": properties.get("textDescription") or "Conditions unavailable",
-                 "observed_at": observation_time, "last_fetched_at": timestamp(),
-                 "station": station, "station_label": self.config.get("weather_station_label", station),
-                 "source_label": "NWS", "attribution": "National Weather Service · " + self.config.get("weather_station_label", station),
-                 "error": None, "failures": 0}
-        self._write_json("weather", value)
-        with self.lock:
-            value["fetch_count"] = self.weather.get("fetch_count", 0) + 1
-            self.weather = value
-
-    def refresh_alerts(self):
-        url = f"https://api.weather.gov/alerts/active?point={self.source_point}"
-        body, _ = fetch(url, "application/geo+json")
-        data = json.loads(body)
-        if not isinstance(data.get("features"), list):
-            raise ValueError("Alert source returned an invalid response")
-        items = []
-        for feature in data["features"]:
-            p = feature["properties"]
-            if any(p.get(key) and not math.isfinite(age(p[key])) for key in ("ends", "expires")):
-                raise ValueError("Alert source returned an invalid expiration timestamp")
-            items.append({"id": feature.get("id"), "event": p.get("event"), "severity": p.get("severity"),
-                          "headline": p.get("headline"), "expires": p.get("expires"),
-                          "ends": p.get("ends"), "description": p.get("description")})
-        order = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3, "Unknown": 4}
-        items.sort(key=lambda item: order.get(item["severity"], 4))
-        value = {"available": True, "items": items, "source_point": self.source_point,
-                 "last_fetched_at": timestamp(), "error": None, "failures": 0}
-        self._write_json("alerts", value)
-        with self.lock:
-            value["fetch_count"] = self.alerts.get("fetch_count", 0) + 1
-            self.alerts = value
-
     def _worker(self, kind, camera_id=None):
         interval = self.cameras[camera_id]["refresh_seconds"] if camera_id else 300
+        key = f"camera:{camera_id}" if camera_id else kind
+        wake = self.source_events[key]
         while not self.stop.is_set():
+            with self.lock:
+                wake.clear()
+                generation = self.refresh_generation
             try:
                 if kind == "camera":
                     self.refresh_camera(camera_id)
                 elif kind == "weather":
                     self.refresh_weather()
+                elif kind == "conditions":
+                    self.refresh_conditions()
                 else:
                     self.refresh_alerts()
                 delay = interval
             except Exception as error:
                 with self.lock:
                     state = self.cameras[camera_id] if camera_id else getattr(self, kind)
-                    state["error"] = "Source temporarily unavailable"
+                    state["error"] = "Camera temporarily unavailable" if state.get("display_unavailable") else "Source temporarily unavailable"
                     state["failures"] += 1
-                    delay = min(1800, 60 * 2 ** min(state["failures"] - 1, 5))
+                    delay = 60 if camera_id and state.get("display_unavailable") else retry_delay(error, state["failures"])
                 LOG.warning("%s fetch failed (%s): %s", camera_id or kind, type(error).__name__, error)
-            self.stop.wait(delay)
+            finally:
+                with self.lock:
+                    if generation == self.refresh_generation and key in self.refresh_pending:
+                        self.refresh_pending.remove(key)
+                        if not self.refresh_pending:
+                            self.refresh_status.update(in_progress=False, completed_at=timestamp())
+            if not self.stop.is_set():
+                wake.wait(delay)
 
     def start(self):
         for camera_id in self.cameras:
             threading.Thread(target=self._worker, args=("camera", camera_id), daemon=True).start()
-        for kind in ("weather", "alerts"):
+        for kind in ("weather", "conditions", "alerts"):
             threading.Thread(target=self._worker, args=(kind,), daemon=True).start()
 
     def snapshot(self):
         with self.lock:
-            cameras = []
-            for state in self.cameras.values():
-                value = {k: v for k, v in state.items() if k not in ("body", "display_body", "display_version", "content_type", "url", "photo_crop")}
-                value["version"] = state.get("display_version") or state["version"]
-                value["stale"] = age(state["last_fetched_at"]) > max(180, state["refresh_seconds"] * 3)
-                value["image_url"] = f"/api/cameras/{state['id']}/image?v={value['version']}" if state["available"] else None
-                # Byte changes are evidence of a changed image, not an authoritative capture time.
-                value["unchanged_seconds"] = round(age(state["last_changed_at"])) if state["last_changed_at"] else None
-                cameras.append(value)
-            weather = copy.deepcopy(self.weather)
-            weather["stale"] = age(weather.get("last_fetched_at")) > 900 or age(weather.get("observed_at")) > 7200
-            alerts = copy.deepcopy(self.alerts)
-            alerts["stale"] = age(alerts.get("last_fetched_at")) > 900
-            # Keep expired alerts out of an offline cached display.
-            alerts["items"] = [item for item in alerts.get("items", [])
-                               if all(not item.get(key) or age(item[key]) == 0 for key in ("ends", "expires"))]
-            return {"generated_at": timestamp(), "location": self.config["location"], "cameras": cameras,
-                    "live_camera": copy.deepcopy(self.live_camera),
-                    "weather": weather, "alerts": alerts,
+            return {"generated_at": timestamp(), "location": self.config["location"], "cameras": self._camera_snapshot(),
+                    "live_camera": copy.deepcopy(self.live_camera), **self._weather_snapshot(),
+                    "refresh": copy.deepcopy(self.refresh_status),
                     "system": {"started_at": self.started_at, "uptime_seconds": round(time.monotonic() - self.started_monotonic)}}
 
-    def image(self, camera_id):
-        with self.lock:
-            state = self.cameras.get(camera_id)
-            if not state or not state["available"]:
-                return None
-            return state.get("display_body") or state["body"], state["content_type"], state.get("display_version") or state["version"]
+
+def web_files():
+    files = {"/": ("index.html", "text/html; charset=utf-8"),
+             "/index.html": ("index.html", "text/html; charset=utf-8"),
+             "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+             "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+             "/vendor/hls.light.min.js": ("vendor/hls.light.min.js", "text/javascript; charset=utf-8")}
+    for name in ("ui", "playback", "gallery", "refresh", "cameras", "weather", "insights"):
+        files[f"/{name}.js"] = (f"{name}.js", "text/javascript; charset=utf-8")
+    files["/insights.css"] = ("insights.css", "text/css; charset=utf-8")
+    conditions = ("clear", "partly-cloudy", "cloudy", "rain", "snow", "fog", "storm")
+    for condition in conditions:
+        for period in ("day", "night"):
+            for folder in ("weather-scenes", "weather-backgrounds"):
+                filename = f"{folder}/{condition}-{period}.webp"
+                files[f"/{filename}"] = (filename, "image/webp")
+    for condition in (*conditions, "haze"):
+        for season in ("spring", "summer", "fall", "winter"):
+            for period in ("day", "night"):
+                filename = f"weather-backgrounds/{condition}-{season}-{period}.webp"
+                files[f"/{filename}"] = (filename, "image/webp")
+    return files
+
+
+WEB_FILES = web_files()
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        if path == "/api/snapshots":
+            return self.receive_snapshot()
+        if path != "/api/refresh":
+            return self.respond(b"Not found", "text/plain", status=404)
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host")
+        if (not host or origin != f"http://{host}" or self.headers.get("X-Kiosk-Refresh") != "1"
+                or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+            return self.respond(b"Refresh must be requested from this dashboard", "text/plain", status=403)
+        if self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding"):
+            return self.respond(b"Refresh requests must have an empty body", "text/plain", status=400)
+        result = self.server.dashboard.request_refresh()
+        return self.respond(json.dumps(result).encode(), "application/json", status=202 if result["accepted"] else 429)
+
+    def snapshot_error(self, status, message):
+        self.close_connection = True
+        return self.respond(json.dumps({"error": message}).encode(), "application/json", status=status)
+
+    def receive_snapshot(self):
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host")
+        if (not host or origin != f"http://{host}" or self.headers.get("X-Kiosk-Snapshot") != "1"
+                or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin")):
+            return self.snapshot_error(403, "Snapshots must be saved from this dashboard")
+        if self.headers.get("Content-Type", "").strip().lower() != "image/jpeg":
+            return self.snapshot_error(415, "Snapshot Content-Type must be image/jpeg")
+        lengths = self.headers.get_all("Content-Length", [])
+        if self.headers.get("Transfer-Encoding") or len(lengths) > 1:
+            return self.snapshot_error(400, "Snapshot requires one exact Content-Length")
+        if not lengths:
+            return self.snapshot_error(411, "Snapshot Content-Length is required")
+        if not re.fullmatch(r"[0-9]+", lengths[0]) or len(lengths[0]) > 10:
+            return self.snapshot_error(400, "Snapshot Content-Length is invalid")
+        length = int(lengths[0])
+        if length <= 0:
+            return self.snapshot_error(400, "Snapshot JPEG is empty")
+        if length > SNAPSHOT_MAX_BYTES:
+            return self.snapshot_error(413, "Snapshot must be no larger than 4 MiB")
+        camera_id = self.headers.get("X-Camera-Id", "")
+        dashboard = self.server.dashboard
+        if not dashboard.snapshot_camera_exists(camera_id):
+            return self.snapshot_error(400, "Snapshot camera is not configured on this kiosk")
+        if not dashboard.snapshot_uploads.acquire(blocking=False):
+            return self.snapshot_error(429, "Another snapshot is being saved; please try again")
+        previous_timeout = self.connection.gettimeout()
+        failure = None
+        try:
+            self.connection.settimeout(10)
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise SnapshotError(400, "Snapshot body does not match its Content-Length")
+            result = dashboard.save_snapshot(camera_id, body)
+        except TimeoutError:
+            failure = SnapshotError(408, "Snapshot upload timed out; please try again")
+        except OSError:
+            failure = SnapshotError(400, "Snapshot upload was interrupted; please try again")
+        except SnapshotError as error:
+            failure = error
+        finally:
+            dashboard.snapshot_uploads.release()
+            self.connection.settimeout(previous_timeout)
+        if failure is not None:
+            return self.snapshot_error(failure.status, str(failure))
+        return self.respond(json.dumps(result).encode(), "application/json", status=201)
+
     def do_GET(self):
-        path = unquote(urlsplit(self.path).path)
+        request = urlsplit(self.path)
+        path = unquote(request.path)
+        if path == "/api/diagnostics":
+            report = self.server.dashboard.diagnostics.read()
+            if report is None:
+                return self.respond(b'{"error":"Check pending"}', "application/json", status=503)
+            return self.respond(json.dumps(report).encode(), "application/json")
+        if path == "/api/storage":
+            try:
+                usage = self.server.dashboard.archive_usage()
+            except SnapshotError as error:
+                return self.snapshot_error(error.status, str(error))
+            return self.respond(json.dumps(usage).encode(), "application/json")
+        if path == "/api/snapshots":
+            try:
+                if len(request.query) > 2048:
+                    raise ValueError("Query is too long")
+                query = parse_qs(request.query, keep_blank_values=True, max_num_fields=4)
+                if (set(query) - {"before", "limit"} or len(query.get("before", [])) > 1
+                        or ("limit" in query and query["limit"] != [str(SNAPSHOT_PAGE_SIZE)])):
+                    raise ValueError("Unknown snapshot page options")
+                result = self.server.dashboard.list_snapshots(query.get("before", [None])[0])
+                return self.respond(json.dumps(result).encode(), "application/json")
+            except ValueError:
+                return self.snapshot_error(400, "Snapshot page options are invalid")
+            except SnapshotError as error:
+                return self.snapshot_error(error.status, str(error))
+        if path.startswith("/api/snapshots/"):
+            filename, separator, view = path.removeprefix("/api/snapshots/").partition("/")
+            if separator and view not in ("view", "thumbnail"):
+                return self.respond(b"Snapshot not found", "text/plain", status=404)
+            if view == "thumbnail":
+                try:
+                    result = self.server.dashboard.snapshot_thumbnail(filename)
+                except SnapshotError as error:
+                    return self.snapshot_error(error.status, str(error))
+                if result is None:
+                    return self.respond(b"Snapshot preview not found", "text/plain", status=404)
+                body, version = result
+                etag = f'"{version}"'
+                if self.headers.get("If-None-Match") == etag:
+                    return self.respond(b"", "image/jpeg", status=304, etag=etag, cache="private, max-age=86400")
+                return self.respond(body, "image/jpeg", etag=etag, cache="private, max-age=86400")
+            body = self.server.dashboard.saved_snapshot(filename)
+            if body is None:
+                return self.respond(b"Snapshot not found", "text/plain", status=404)
+            return self.respond(body, "image/jpeg", attachment=filename if not view else None)
         if path in ("/api/dashboard", "/api/health"):
             state = self.server.dashboard.snapshot()
             if path == "/api/health":
                 state = {"ok": True, "generated_at": state["generated_at"], "system": state["system"],
                          "camera_count": len(state["cameras"]),
-                         "available_cameras": sum(camera["available"] for camera in state["cameras"])}
+                         "available_cameras": sum(camera["available"] and not camera.get("display_unavailable")
+                                                  for camera in state["cameras"])}
             return self.respond(json.dumps(state).encode(), "application/json", cache="no-store")
         match = re.fullmatch(r"/api/cameras/([a-z0-9-]+)/image", path)
         if match:
@@ -334,20 +296,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("If-None-Match") == etag:
                 return self.respond(b"", content_type, status=304, etag=etag, cache="no-cache")
             return self.respond(body, content_type, etag=etag, cache="no-cache")
-        files = {"/": ("index.html", "text/html; charset=utf-8"),
-                 "/index.html": ("index.html", "text/html; charset=utf-8"),
-                 "/styles.css": ("styles.css", "text/css; charset=utf-8"),
-                 "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                 "/vendor/hls.light.min.js": ("vendor/hls.light.min.js", "text/javascript; charset=utf-8")}
-        if path in files:
-            filename, content_type = files[path]
+        if path in WEB_FILES:
+            filename, content_type = WEB_FILES[path]
             try:
                 return self.respond((ROOT / "web" / filename).read_bytes(), content_type, cache="no-cache")
             except OSError:
                 return self.respond(b"Dashboard asset unavailable", "text/plain", status=503)
         return self.respond(b"Not found", "text/plain", status=404)
 
-    def respond(self, body, content_type, status=200, cache="no-store", etag=None):
+    def respond(self, body, content_type, status=200, cache="no-store", etag=None, attachment=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -356,6 +313,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", f"default-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://{LIVE_HOST}; media-src 'self' blob: https://{LIVE_HOST}; worker-src 'none'; object-src 'none'; frame-ancestors 'self'")
         if etag:
             self.send_header("ETag", etag)
+        if attachment:
+            self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -393,7 +352,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        dashboard.stop.set()
+        dashboard.close()
         httpd.server_close()
 
 

@@ -4,7 +4,12 @@ cd "$(dirname "$0")/.."
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 export WAYLAND_DISPLAY=wayland-0
-for unit in weather-monitor-trial weather-browser-trial weather-dashboard-trial; do
+systemctl --user stop weather-monitor-trial.service 2>/dev/null || true
+if ! systemctl --user is-active --quiet weather-browser-trial.service weather-dashboard-trial.service; then
+    printf 'Measurement stopped. Installed kiosk and display settings are unchanged.\n'
+    exit 0
+fi
+for unit in weather-browser-trial weather-dashboard-trial; do
     systemctl --user stop "$unit.service" 2>/dev/null || true
 done
 # Restore the saved display mode for this trial when available.

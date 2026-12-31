@@ -3,21 +3,29 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101b18">
-    <title>Portland Weather Wall</title>
+    <meta name="theme-color" content="#0b141d">
+    <title>Sky Near PDX · Weather Kiosk</title>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/insights.css">
     <script src="/vendor/hls.light.min.js" defer></script>
-    <script src="/app.js" defer></script>
+    <script type="module" src="/app.js"></script>
   </head>
   <body>
+    <div class="weather-backdrop" aria-hidden="true">
+      <img class="weather-background-art" id="weather-background-art" alt="" width="1920" height="1080" decoding="async" hidden>
+    </div>
     <div class="weather-wall">
       <header class="masthead">
-        <div class="identity">
-          <svg class="brand-mark" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><path d="M4 37 19 15l8 12 5-8 16 23H4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m14 23 5 4 5-5M27 27l5 4 5-5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="37" cy="11" r="4" fill="currentColor"/></svg>
-          <div>
-            <p class="eyebrow">THE PACIFIC NORTHWEST</p>
-            <h1>Portland <span>&amp; beyond</span></h1>
+        <section class="header-weather" id="header-weather" data-state="unknown" aria-label="Reported weather near PDX">
+          <div class="header-weather-copy">
+            <p class="eyebrow">SKY NEAR PDX <span>· ILLUSTRATION</span></p>
+            <h1 class="header-weather-label" id="header-weather-label">Checking conditions</h1>
+            <p class="header-weather-source" id="header-weather-source">Waiting for a weather report</p>
           </div>
+        </section>
+        <div class="solar-times" title="Approximate sunrise and sunset in Portland">
+          <span>Sunrise <strong id="sunrise">—</strong></span>
+          <span>Sunset <strong id="sunset">—</strong></span>
         </div>
         <div class="local-clock" aria-label="Portland local time">
           <time id="clock-time">--:--</time>
@@ -32,37 +40,113 @@
             <div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M123 106l12 23 30-12m24-77 14 13 15-13"/></svg><span>Connecting to the Northwest</span><small>Camera images will appear here</small></div>
           </div>
           <div class="camera-shade" aria-hidden="true"></div>
-          <div class="camera-topline"><span class="view-label"><i></i><span id="hero-view-label">REGIONAL VIEW</span></span><span class="camera-status">Connecting</span><span class="camera-status live-status" id="live-status" hidden>Connecting live view</span></div>
+          <div class="camera-topline"><span class="view-label"><i></i><span id="hero-view-label">REGIONAL VIEW</span></span><div class="camera-actions"><span class="camera-status">Connecting</span><span class="camera-status live-status" id="live-status" hidden>Connecting live view</span><button class="camera-snapshot" type="button" aria-label="Save a picture of this view to Pi storage" title="Save a picture to Pi storage" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button></div></div>
+          <p class="snapshot-feedback" role="status" aria-live="polite" hidden><span class="snapshot-message"></span><a class="snapshot-download" download hidden>Download</a></p>
           <div class="camera-caption"><p class="camera-region">PORTLAND &amp; THE NORTHWEST</p><h2 class="camera-name">A window on the weather</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer">ODOT / TripCheck</a></div></div>
-          <div class="rotation-controls" id="rotation-controls"><div id="rotation-dots" class="rotation-dots" aria-hidden="true"></div><span id="rotation-position" class="rotation-position"></span><button id="pause-rotation" class="icon-button" aria-label="Pause camera rotation" title="Pause camera rotation"><svg class="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 5v10M14 5v10"/></svg><svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 8 5-8 5Z"/></svg></button><button id="next-camera" class="icon-button" aria-label="Show next camera" title="Show next camera"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5M14 5v10"/></svg></button></div>
+          <div class="rotation-controls" id="rotation-controls">
+            <select id="select-camera" aria-label="Choose a regional camera" disabled></select>
+            <div id="rotation-dots" class="rotation-dots" aria-hidden="true"></div><span id="rotation-position" class="rotation-position"></span><button id="pause-rotation" class="icon-button" aria-label="Pause camera rotation" title="Pause camera rotation"><svg class="pause-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 5v10M14 5v10"/></svg><svg class="play-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 8 5-8 5Z"/></svg></button><button id="next-camera" class="icon-button" aria-label="Show next camera" title="Show next camera"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5M14 5v10"/></svg></button></div>
           <div class="rotation-track" id="rotation-track" aria-hidden="true"><div id="rotation-progress"></div></div>
         </article>
 
         <div class="secondary-cameras">
           <article class="camera-card camera-secondary" id="secondary-camera-one" data-has-image="false">
             <div class="camera-stage"><div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M189 40l14 13 15-13"/></svg><span>Across the region</span><small>Waiting for a camera</small></div></div>
-            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><span class="camera-status">Connecting</span></div><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Mountain views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
+            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><div class="camera-actions"><span class="camera-status">Connecting</span><button class="camera-snapshot" type="button" aria-label="Save a picture of this view to Pi storage" title="Save a picture to Pi storage" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button></div></div><p class="snapshot-feedback" role="status" aria-live="polite" hidden><span class="snapshot-message"></span><a class="snapshot-download" download hidden>Download</a></p><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Mountain views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
           </article>
           <article class="camera-card camera-secondary" id="secondary-camera-two" data-has-image="false">
             <div class="camera-stage"><div class="camera-placeholder"><svg viewBox="0 0 400 190" aria-hidden="true"><path d="m0 180 87-98 48 47 68-111 88 118 48-56 61 81M189 40l14 13 15-13"/></svg><span>Across the region</span><small>Waiting for a camera</small></div></div>
-            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><span class="camera-status">Connecting</span></div><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Gorge views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
+            <div class="camera-shade" aria-hidden="true"></div><div class="camera-topline"><span class="view-label">NEARBY</span><div class="camera-actions"><span class="camera-status">Connecting</span><button class="camera-snapshot" type="button" aria-label="Save a picture of this view to Pi storage" title="Save a picture to Pi storage" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button></div></div><p class="snapshot-feedback" role="status" aria-live="polite" hidden><span class="snapshot-message"></span><a class="snapshot-download" download hidden>Download</a></p><div class="camera-caption"><p class="camera-region">THE NORTHWEST</p><h2 class="camera-name">Gorge views</h2><div class="camera-meta"><span class="camera-checked">Waiting for a camera</span><a class="camera-credit" hidden target="_blank" rel="noopener noreferrer"></a></div></div>
           </article>
         </div>
       </main>
 
       <section class="conditions-strip" aria-label="Portland weather conditions">
-        <div class="condition-main condition-reading"><p class="eyebrow">AIR TEMP</p><p class="reading-value temperature"><span id="temperature">--</span><span class="reading-unit">°F</span></p></div>
-        <div class="condition-reading"><p class="eyebrow">HUMIDITY</p><p class="reading-value"><span id="humidity">--</span><span class="reading-unit">%</span></p></div>
-        <div class="condition-reading"><p class="eyebrow">DEW POINT</p><p class="reading-value"><span id="dew-point">--</span><span class="reading-unit">°F</span></p></div>
-        <div class="condition-description"><div class="condition-summary"><div class="weather-glyph" id="weather-glyph" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M16 43h34a10 10 0 0 0-2-20 15 15 0 0 0-28-1 11 11 0 0 0-4 21Z"/></svg></div><p class="weather-description" id="weather-description">Checking conditions</p></div><p class="muted" id="weather-observed">Weather observations are on the way</p></div>
+        <div class="condition-main condition-reading"><p class="eyebrow">AIR TEMP</p><p class="reading-value temperature"><span id="temperature">--</span><span class="reading-unit">°F</span></p><p class="trend" id="temperature-trend" hidden></p></div>
+        <div class="condition-reading"><p class="eyebrow">HUMIDITY</p><p class="reading-value"><span id="humidity">--</span><span class="reading-unit">%</span></p><p class="trend" id="humidity-trend" hidden></p></div>
+        <div class="condition-reading"><p class="eyebrow">DEW POINT</p><p class="reading-value"><span id="dew-point">--</span><span class="reading-unit">°F</span></p><p class="trend" id="dew-point-trend" hidden></p></div>
+        <div class="condition-description"><div class="condition-summary"><div class="weather-glyph" id="weather-glyph" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M16 43h34a10 10 0 0 0-2-20 15 15 0 0 0-28-1 11 11 0 0 0-4 21Z"/></svg></div><p class="weather-description" id="weather-description">Checking conditions</p></div><p class="muted" id="weather-observed">Weather observations are on the way</p><p id="weather-range" hidden></p></div>
         <div class="condition-wind"><p class="eyebrow">WIND</p><p class="wind-value"><span id="wind-speed">--</span> <span>mph</span><span id="wind-direction" class="wind-direction">—</span></p></div>
-        <div class="condition-source"><p class="eyebrow" id="weather-location">OUTDOOR OBSERVATIONS</p><p class="source-label" id="weather-source">PDX airport · NWS</p><p class="muted" id="weather-health">Connecting</p></div>
+        <div class="condition-source"><p class="eyebrow" id="weather-location">OUTDOOR OBSERVATIONS</p><p class="source-label" id="weather-source">Fremont Bridge · ODOT</p><p class="muted" id="weather-health">Connecting</p></div>
       </section>
 
       <footer class="status-bar">
-        <div class="alert-summary" id="alert-summary"><span class="status-dot" aria-hidden="true"></span><span id="alert-message">Checking regional weather alerts</span></div>
-        <span class="connection-message" id="connection-message">REFRESHES AUTOMATICALLY</span>
+        <div class="alert-summary" id="alert-summary"><span class="status-dot" aria-hidden="true"></span><span id="alert-message">Checking regional weather alerts</span>
+          <button id="open-alerts" type="button" aria-haspopup="dialog" aria-controls="alert-details" hidden>Details</button>
+        </div>
+        <div class="refresh-controls">
+          <div class="refresh-feedback"><span class="connection-message" id="connection-message">REFRESHES AUTOMATICALLY</span><span id="refresh-status" class="refresh-status" role="status" aria-live="polite"></span></div>
+          <button id="open-diagnostics" class="refresh-button" type="button" title="Kiosk diagnostics (D)" aria-label="Kiosk diagnostics (D)" aria-keyshortcuts="D" aria-haspopup="dialog" aria-controls="diagnostics">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 10h4l3-7 4 14 3-7h4"/></svg><span>System</span><kbd aria-hidden="true">D</kbd>
+          </button>
+          <button id="open-gallery" class="refresh-button gallery-button" type="button" aria-haspopup="dialog" aria-controls="snapshot-gallery" aria-expanded="false"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><circle cx="7" cy="7" r="1.5"/><path d="m4 15 4-4 3 2 3-4 3 5"/></svg><span>Gallery</span></button>
+          <button id="refresh-sources" class="refresh-button" type="button" aria-label="Refresh camera photos and weather (R)" title="Retry camera photos and weather now (R)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 8a6 6 0 1 0-1 7M16 3v5h-5"/></svg><span id="refresh-label">Refresh</span><kbd aria-hidden="true">R</kbd></button>
+        </div>
       </footer>
     </div>
+    <dialog class="gallery-dialog" id="alert-details" aria-labelledby="alert-details-title">
+      <header class="gallery-heading">
+        <div><h2 id="alert-details-title">Weather alerts</h2><p id="alert-details-source"></p></div>
+        <button id="close-alerts" class="gallery-close" type="button" aria-label="Close weather alerts" autofocus>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+        </button>
+      </header>
+      <div class="gallery-content" id="alert-details-list" tabindex="0"></div>
+    </dialog>
+    <dialog class="gallery-dialog" id="snapshot-gallery" aria-labelledby="gallery-title" aria-describedby="gallery-subtitle">
+      <header class="gallery-heading">
+        <div><h2 id="gallery-title">Saved photos</h2><p id="gallery-subtitle">Saved on this kiosk · newest first</p>
+          <div class="archive-usage"><meter id="storage-level" min="0" max="100" value="0" aria-label="Snapshot space used" hidden></meter><span id="gallery-space"></span></div></div>
+        <button id="gallery-close" class="gallery-close" type="button" aria-label="Close saved photo gallery" autofocus><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+      </header>
+      <div class="gallery-content">
+        <div id="gallery-browser">
+          <p class="gallery-status" id="gallery-status" role="status" aria-live="polite"></p>
+          <button id="gallery-retry" class="gallery-control" type="button" hidden>Try again</button>
+          <div class="gallery-grid" id="gallery-grid"></div>
+        </div>
+        <section class="gallery-detail" id="gallery-detail" aria-label="Saved photo" hidden>
+          <div class="gallery-detail-controls">
+            <button id="gallery-back" class="gallery-control" type="button">Back to gallery</button>
+            <button id="gallery-previous-photo" class="gallery-control" type="button" aria-label="View previous photo">Previous</button>
+            <button id="gallery-next-photo" class="gallery-control" type="button" aria-label="View next photo">Next</button>
+            <a id="gallery-download" class="gallery-control gallery-download" download>Download</a>
+          </div>
+          <figure class="gallery-figure">
+            <div class="gallery-photo-stage"><p class="gallery-photo-status" id="gallery-photo-status" role="status" aria-live="polite"></p><img class="gallery-photo" id="gallery-photo" alt="" decoding="async" hidden></div>
+            <figcaption aria-live="polite"><h3 id="gallery-photo-title"></h3><time id="gallery-photo-time"></time></figcaption>
+          </figure>
+        </section>
+      </div>
+      <nav class="gallery-pagination" id="gallery-pagination" aria-label="Saved photo pages">
+        <button id="gallery-previous-page" class="gallery-control" type="button">Previous page</button>
+        <span id="gallery-page-label"></span>
+        <button id="gallery-next-page" class="gallery-control" type="button">Next page</button>
+      </nav>
+    </dialog>
+    <dialog id="diagnostics" class="gallery-dialog" aria-labelledby="diagnostic-title">
+      <header class="gallery-heading">
+        <div><h2 id="diagnostic-title">Kiosk diagnostics</h2><p id="diag-summary" role="status">Reading kiosk status…</p></div>
+        <button id="close-diagnostics" class="gallery-close" type="button" aria-label="Close diagnostics" autofocus>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+        </button>
+      </header>
+      <div class="gallery-content">
+        <dl class="machine">
+          <div><dt>CPU temperature</dt><dd id="diag-cpu">—</dd></div>
+          <div><dt>Available RAM</dt><dd id="diag-memory">—</dd></div>
+          <div><dt>Pi uptime</dt><dd id="diag-uptime">—</dd></div>
+          <div><dt>Power &amp; cooling</dt><dd id="diag-power">—</dd></div>
+        </dl>
+        <div class="diag-columns">
+          <section><h3>Connections</h3><dl id="diag-network" class="diag-list"></dl>
+            <h3>Local reports</h3><dl id="diag-sources" class="diag-list"></dl>
+          </section>
+          <section><h3>Camera photos</h3><dl id="diag-cameras" class="diag-list"></dl></section>
+        </div>
+        <label class="dim-setting"><input type="checkbox" id="dim-overnight">Dim the display from 10 PM to 6 AM Portland time</label>
+        <p class="diag-note">Press D or Escape to close. System readings and the NWS connection check update once a minute while open.</p>
+      </div>
+    </dialog>
   </body>
 </html>

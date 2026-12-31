@@ -26,3 +26,4 @@ else
     systemctl --user restart weather-browser.service
 fi
 printf '%s\n' "$session_token" > "$token_file"
+systemctl --user start weather-watchdog.timer

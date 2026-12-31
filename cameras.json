@@ -5,6 +5,7 @@
     "latitude": 45.529,
     "longitude": -122.682
   },
+  "weather_primary_source": "odot-fremont",
   "weather_station": "KPDX",
   "weather_station_label": "PDX airport",
   "live_camera": {

@@ -7,6 +7,7 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNT
 if [ -f "$HOME/.config/autostart/weather-kiosk.desktop" ]; then
     mv "$HOME/.config/autostart/weather-kiosk.desktop" "$HOME/.config/autostart/weather-kiosk.desktop.disabled"
 fi
+systemctl --user stop weather-watchdog.timer weather-watchdog.service 2>/dev/null || true
 systemctl --user disable --now weather-dashboard.service
 systemctl --user stop weather-browser.service
 if cmp -s deploy/kanshi.conf "$HOME/.config/kanshi/config"; then

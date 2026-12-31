@@ -1,0 +1,7 @@
+[Unit]
+Description=Check the local weather kiosk once a minute
+
+[Timer]
+OnActiveSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s

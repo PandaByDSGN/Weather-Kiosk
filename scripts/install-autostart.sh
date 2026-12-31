@@ -24,6 +24,8 @@ backup_once() {
 }
 backup_once "$HOME/.config/systemd/user/weather-dashboard.service" weather-dashboard.service
 backup_once "$HOME/.config/systemd/user/weather-browser.service" weather-browser.service
+backup_once "$HOME/.config/systemd/user/weather-watchdog.service" weather-watchdog.service
+backup_once "$HOME/.config/systemd/user/weather-watchdog.timer" weather-watchdog.timer
 backup_once "$HOME/.config/autostart/weather-kiosk.desktop" weather-kiosk.desktop
 backup_once "$HOME/.config/kanshi/config" kanshi.conf
 # Only identified trial units are stopped; completed measurements stay on disk.
@@ -32,9 +34,12 @@ for unit in weather-monitor-trial weather-browser-trial weather-dashboard-trial;
 done
 install -m 644 deploy/systemd/weather-dashboard.service "$HOME/.config/systemd/user/weather-dashboard.service"
 install -m 644 deploy/systemd/weather-browser.service "$HOME/.config/systemd/user/weather-browser.service"
+install -m 644 deploy/systemd/weather-watchdog.service "$HOME/.config/systemd/user/weather-watchdog.service"
+install -m 644 deploy/systemd/weather-watchdog.timer "$HOME/.config/systemd/user/weather-watchdog.timer"
 install -m 644 deploy/weather-kiosk.desktop "$HOME/.config/autostart/weather-kiosk.desktop"
 install -m 644 deploy/kanshi.conf "$HOME/.config/kanshi/config"
-systemd-analyze --user verify "$HOME/.config/systemd/user/weather-dashboard.service" "$HOME/.config/systemd/user/weather-browser.service"
+systemd-analyze --user verify "$HOME/.config/systemd/user/weather-dashboard.service" "$HOME/.config/systemd/user/weather-browser.service" \
+    "$HOME/.config/systemd/user/weather-watchdog.service" "$HOME/.config/systemd/user/weather-watchdog.timer"
 systemctl --user daemon-reload
 systemctl --user enable weather-dashboard.service
 # The graphical session hook launches the browser after labwc, not at user-manager startup.

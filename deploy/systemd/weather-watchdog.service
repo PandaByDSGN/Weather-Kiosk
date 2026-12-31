@@ -1,0 +1,9 @@
+[Unit]
+Description=Check local dashboard and kiosk renderer progress
+After=weather-dashboard.service weather-browser.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/weather-kiosk
+ExecStart=/usr/bin/python3 %h/weather-kiosk/scripts/watchdog.py
+TimeoutStartSec=30

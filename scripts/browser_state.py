@@ -18,7 +18,10 @@ EXPRESSION = """(() => {
   const q = v?.getVideoPlaybackQuality?.();
   const progressed = Number(v?.dataset.lastProgressAt || 0);
   const liveStatus = document.getElementById('live-status');
+  const clock = Date.parse(document.getElementById('clock-time')?.dateTime);
   return {video_present: Boolean(v), playback_state: v?.dataset.playbackState || null,
+    clock_age_seconds: Number.isFinite(clock) ? (Date.now() - clock) / 1000 : null,
+    page_started_at: performance.timeOrigin,
     current_time: v?.currentTime || 0, paused: v?.paused ?? null,
     ready_state: v?.readyState ?? null, width: v?.videoWidth || 0, height: v?.videoHeight || 0,
     total_frames: q?.totalVideoFrames ?? null, dropped_frames: q?.droppedVideoFrames ?? null,

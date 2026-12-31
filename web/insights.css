@@ -1,0 +1,61 @@
+/* Shift readings, solar times and optional night shade. */
+.solar-times{display:grid;gap:8px;margin-right:6px;padding-right:30px;border-right:1px solid #c6d9eb5c;text-shadow:0 1px 4px #0009}
+.solar-times span{display:flex;justify-content:space-between;gap:18px;color:#c8d6e0;font-size:13px}
+.solar-times strong{color:var(--text);font-weight:600}
+.trend,#weather-range{font-size:13px;color:var(--accent);margin-top:5px;line-height:1.25;letter-spacing:.1px}
+.trend{white-space:nowrap;font-weight:550}
+.conditions-strip{padding-block:12px}
+#weather-range{font-size:12px;color:#d0dee9}
+body.dimmed::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:10;background:#0005}
+.archive-usage{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--accent);margin-top:6px}
+.archive-usage meter{width:116px;height:12px}
+#diagnostics{width:min(860px,calc(100% - 32px));font-size:14px}
+#diagnostics dl,#diagnostics dd{margin:0}
+.machine{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:16px 20px;border:1px solid #41627b66;border-radius:8px;background:#152837}
+.machine dt,.diag-note{font-size:12px;color:#c1d0db}
+.machine dd{padding-top:5px;font-size:20px;font-weight:500;letter-spacing:-.3px}
+.diag-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;padding:4px 0 18px}
+.diag-columns h3{font-size:11px;letter-spacing:1.6px;color:var(--accent);text-transform:uppercase;margin:20px 0 6px}
+.diag-list{display:grid;grid-template-columns:auto 1fr;line-height:1.4;font-size:13px}
+.diag-list>*{padding:8px 0;border-bottom:1px solid #a7c5de24}
+.diag-list dt{color:#c5d2dd}
+.diag-list dd{text-align:right;padding-left:10px}
+.attention{color:var(--amber)}
+.dim-setting{cursor:pointer;display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.45}
+.dim-setting input{accent-color:#9fcae9;width:17px;height:17px;margin:0;flex:none}
+.diag-note{margin-top:14px;line-height:1.5}
+@media(min-width:1800px){
+  .trend,.solar-times span{font-size:15px}
+  #weather-range{font-size:14px}
+}
+@media(max-width:1450px){
+  .refresh-controls{max-width:49%;gap:10px}
+  #weather-range{font-size:11px}
+}
+@media(max-width:1100px){
+  .solar-times{padding-right:20px;margin-right:0}
+  .solar-times span{font-size:11px}
+  #open-diagnostics span,#open-diagnostics kbd{display:none}
+  .trend{font-size:11px;margin-top:2px}
+  .conditions-strip{row-gap:10px}
+  #weather-range{font-size:10px}
+  .reading-value{margin-top:3px}
+  .weather-wall{grid-template-rows:82px minmax(220px,1fr) minmax(204px,auto) auto}
+}
+@media(max-width:700px){
+  .weather-wall{grid-template-rows:auto auto auto auto}
+  .masthead{flex-wrap:wrap;row-gap:4px}
+  .solar-times{order:3;width:100%;display:flex;gap:20px;padding:0;border:0}
+  .solar-times span{gap:6px}
+  .refresh-controls{max-width:none;width:100%;flex-wrap:wrap;gap:7px}
+  .refresh-feedback{max-width:none;flex:1 0 100%;align-items:flex-start}
+  .refresh-feedback .connection-message,.refresh-status{text-align:left}
+  .trend{font-size:10px}
+  .machine{grid-template-columns:1fr 1fr}
+  .machine dd{font-size:17px}
+  .diag-columns{grid-template-columns:1fr;gap:0}
+  .diag-list{font-size:12px}
+  .dim-setting{font-size:13px}
+  .archive-usage{font-size:11px;flex-wrap:wrap;gap:4px}
+  .archive-usage meter{width:70px}
+}
